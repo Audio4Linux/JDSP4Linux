@@ -1,4 +1,4 @@
-desc: 8D rotate (headphones) - pan + ITD + head shadow
+desc: 3D rotate (headphones) - pan + ITD + head shadow
 period:8<1,30,0.5>Rotation period (s)
 depth:0.9<0,1,0.05>Pan depth
 width:0.2<0,1,0.05>Keep original stereo (0 = full 8D)
