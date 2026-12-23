@@ -1,0 +1,55 @@
+desc: 3D rotate (headphones) - pan + ITD + head shadow
+period:8<1,30,0.5>Rotation period (s)
+depth:0.9<0,1,0.05>Pan depth
+width:0.2<0,1,0.05>Keep original stereo (0 = full 3D)
+shadow:0.8<0,1,0.05>Far-ear head shadow
+dir:1<-1,1,2>Direction (1 = clockwise, -1 = counter-clockwise)
+
+@init
+// ---- parameters -------------------------------------------------
+period = 8;        // seconds per full 360 deg circle
+depth  = 0.9;      // 0..1, how far the source swings to each side
+width  = 0.2;      // 0 = pure mono source rotating, 1 = original stereo untouched
+itdMax = 0.00066;  // max interaural time difference in seconds (~human head)
+shadow = 0.8;      // 0..1, strength of far-ear high-frequency loss
+dir    = 1;        // 1 = clockwise, -1 = counter-clockwise
+// -----------------------------------------------------------------
+phase = 0;
+dphi  = dir*2*$pi/(period*srate);
+maxD  = ceil(itdMax*srate) + 4;
+buf   = 0;          // delay line lives at memory index 0..maxD-1
+wp    = 0;
+yL = yR = 0;
+
+function rd(d) local(rp, i0, fr) (
+  rp = wp - d;  rp < 0 ? rp += maxD;
+  i0 = floor(rp);  fr = rp - i0;
+  buf[i0]*(1-fr) + buf[(i0+1) % maxD]*fr;
+);
+
+function coef(fc) ( exp(-2*$pi*fc/srate); );
+
+@sample
+theta = phase;                         // 0 = front, pi/2 = right, pi = back
+phase += dphi;  phase >= 2*$pi ? phase -= 2*$pi;  phase < 0 ? phase += 2*$pi;
+
+p    = depth*sin(theta);               // -1 left .. +1 right
+rear = max(0, -cos(theta));            // 0 front .. 1 directly behind
+
+m = 0.5*(spl0 + spl1);
+buf[wp] = m;
+
+xL = rd(max(0,  p)*itdMax*srate);      // source right -> left ear is late
+xR = rd(max(0, -p)*itdMax*srate);
+wp += 1;  wp >= maxD ? wp = 0;
+
+fcL = (18000 - 16000*shadow*max(0,  p)) * (1 - 0.4*rear);
+fcR = (18000 - 16000*shadow*max(0, -p)) * (1 - 0.4*rear);
+aL = coef(fcL);  yL = (1-aL)*xL + aL*yL;
+aR = coef(fcR);  yR = (1-aR)*xR + aR*yR;
+
+gL = cos($pi/4*(1+p));                 // constant-power pan law
+gR = sin($pi/4*(1+p));
+
+spl0 = (1-width)*gL*yL*1.41 + width*spl0;
+spl1 = (1-width)*gR*yR*1.41 + width*spl1;
